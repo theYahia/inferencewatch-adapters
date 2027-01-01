@@ -1,14 +1,17 @@
-// Deterministic L2BEAT-style 5-Axis Verifiability Rosette & Stage (0/1/2) rubric.
+// Deterministic L2BEAT-style 5-Axis Verifiability Rosette v2 & Stage (0/1/2) rubric.
 //
 // Zero subjective overrides: every slice colour and stage is computed strictly from
 // lib/roster.ts declarations, live model TEE counts, and active SQLite violations.
 //
-// Axes:
-//   1. Settlement  — public USD settlement / metered usage
-//   2. Pricing     — public per-1M model prices or machine-readable catalogue
-//   3. Hardware    — TEE / verifiable execution claims vs. proof gaps (neutral for non-TEE)
-//   4. Integrity   — active data-quality / wash / truncation / proxy violations
-//   5. Open API    — keyless machine-readable JSON + own timestamps
+// Rosette v2 axes:
+//   1. Settlement  — verifiable on-chain/signed-receipt USD settlement (GREEN) vs.
+//                    off-chain API-metered USD / tokens / fees / staking (AMBER) vs. none (RED)
+//   2. Pricing     — public keyless per-1M USD input + output prices (GREEN) vs. catalog only (AMBER)
+//   3. Hardware    — verified public TEE quote verifier + attested models (GREEN) vs.
+//                    catalog flag / declared TEE without verifier (AMBER) vs. proof contradiction (RED)
+//   4. Integrity   — native public telemetry with zero active data-quality flags (GREEN) vs.
+//                    caution / OpenRouter-only channel (AMBER) vs. severe/blocking flag (RED)
+//   5. Open API    — keyless machine-readable JSON with own ISO-8601 source timestamps (GREEN)
 
 import type { Protocol } from './roster.ts';
 
@@ -25,10 +28,12 @@ export type RosetteSlice = {
 
 export type ProtocolRosette = {
   readonly protocol: string;
+  readonly rubricVersion: '2.0';
   readonly stage: VerifiabilityStage;
   readonly stageLabel: string;
   readonly slices: readonly RosetteSlice[];
   readonly nextStageSteps: readonly string[];
+  readonly advisories?: readonly string[];
 };
 
 export type RosetteContext = {
@@ -57,21 +62,34 @@ export function computeRosette(protocol: Protocol, ctx: RosetteContext = {}): Pr
   const violations = ctx.violationRules ?? [];
   const teeCount = ctx.teeModelCount ?? 0;
 
-  // 1. Settlement
+  // 1. Settlement (v2: separates verifiable on-chain/receipt settlement from off-chain API counters)
+  const hasUsdSettlement = has('volume_usd') || has('settles_count');
+  const settlementBasis = protocol.settlementVerification ?? (hasUsdSettlement ? 'api-metered' : undefined);
   let settlement: RosetteSlice;
-  if (has('volume_usd') || has('settles_count')) {
+  if (hasUsdSettlement && (settlementBasis === 'onchain' || settlementBasis === 'receipts')) {
     settlement = {
       id: 'settlement',
       label: 'Settlement',
       level: 'green',
-      detail: 'Public USD settlement or settle-count telemetry is observed.',
+      detail:
+        settlementBasis === 'onchain'
+          ? 'Verifiable on-chain USD settlement or settle-count telemetry is observed.'
+          : 'Cryptographically verifiable receipt-backed USD settlement telemetry is observed.',
+    };
+  } else if (hasUsdSettlement) {
+    settlement = {
+      id: 'settlement',
+      label: 'Settlement',
+      level: 'amber',
+      detail:
+        'Off-chain API-metered USD volume is published, but independent on-chain settlement or signed receipts are not yet verified.',
     };
   } else if (has('tokens_24h') || has('tokens_total') || has('fees_usd') || has('staked_usd') || has('tokens_24h_openrouter')) {
     settlement = {
       id: 'settlement',
       label: 'Settlement',
       level: 'amber',
-      detail: 'Usage tokens, fees, or staking are public, but USD inference settlement is absent.',
+      detail: 'Usage tokens, fees, or staking are public, but verifiable USD inference settlement is absent.',
     };
   } else {
     settlement = {
@@ -107,8 +125,9 @@ export function computeRosette(protocol: Protocol, ctx: RosetteContext = {}): Pr
     };
   }
 
-  // 3. Hardware / TEE
+  // 3. Hardware / TEE (v2: catalog TEE flag alone is AMBER; GREEN requires public quote verifier)
   const hasTeeProofGap = violations.some((v) => v.rule.includes('tee-proofs-unavailable'));
+  const hasPublicVerifier = typeof protocol.teeVerifierUrl === 'string' && protocol.teeVerifierUrl.startsWith('https://');
   let hardware: RosetteSlice;
   if (hasTeeProofGap) {
     hardware = {
@@ -117,12 +136,19 @@ export function computeRosette(protocol: Protocol, ctx: RosetteContext = {}): Pr
       level: 'red',
       detail: 'Catalog claims TEE attestation, but live stats report cryptographic proofs unavailable.',
     };
-  } else if (teeCount > 0 && !protocol.web2Benchmark) {
+  } else if (hasPublicVerifier && teeCount > 0 && !protocol.web2Benchmark) {
     hardware = {
       id: 'hardware',
       label: 'Hardware / TEE',
       level: 'green',
-      detail: `${teeCount} TEE-flagged model${teeCount === 1 ? '' : 's'} with no proof contradiction.`,
+      detail: `${teeCount} TEE-attested model${teeCount === 1 ? '' : 's'} with public quote verifier and zero proof contradictions.`,
+    };
+  } else if (teeCount > 0 && !protocol.web2Benchmark) {
+    hardware = {
+      id: 'hardware',
+      label: 'Hardware / TEE',
+      level: 'amber',
+      detail: `${teeCount} model${teeCount === 1 ? '' : 's'} carry catalog TEE flags, but no public cryptographic quote verifier endpoint is linked yet.`,
     };
   } else if (protocol.family === 'tee') {
     hardware = {
@@ -191,7 +217,11 @@ export function computeRosette(protocol: Protocol, ctx: RosetteContext = {}): Pr
   // 5. Open API
   const jsonSources = protocol.sources.filter((s) => s.probe === 'json');
   const timestampedJson = jsonSources.some((s) => s.ownTimestamp);
-  const anyReadable = jsonSources.length > 0 || protocol.sources.some((s) => s.probe === 'html' && (has('models_count') || has('tokens_24h') || has('tokens_24h_openrouter')));
+  const anyReadable =
+    jsonSources.length > 0 ||
+    protocol.sources.some(
+      (s) => s.probe === 'html' && (has('models_count') || has('tokens_24h') || has('tokens_24h_openrouter')),
+    );
 
   let openApi: RosetteSlice;
   if (timestampedJson) {
@@ -221,19 +251,35 @@ export function computeRosette(protocol: Protocol, ctx: RosetteContext = {}): Pr
 
   const slices: RosetteSlice[] = [settlement, pricing, hardware, integrity, openApi];
   const greenCount = slices.filter((s) => s.level === 'green').length;
+  const amberCount = slices.filter((s) => s.level === 'amber').length;
   const redCount = slices.filter((s) => s.level === 'red').length;
 
+  // Stage 2 (Verifiable Market) under Rosette v2 strictly requires all 4 core verifiability axes GREEN + zero RED slices.
   let stage: VerifiabilityStage = 0;
-  if (greenCount >= 3 && redCount === 0 && settlement.level === 'green' && openApi.level !== 'red' && integrity.level !== 'red') {
+  if (
+    settlement.level === 'green' &&
+    pricing.level === 'green' &&
+    openApi.level === 'green' &&
+    integrity.level === 'green' &&
+    redCount === 0
+  ) {
     stage = 2;
-  } else if ((greenCount >= 2 || (greenCount >= 1 && slices.filter((s) => s.level === 'amber').length >= 2)) && openApi.level !== 'red' && !(settlement.level === 'red' && pricing.level === 'red')) {
+  } else if (
+    (greenCount >= 2 || (greenCount >= 1 && amberCount >= 2)) &&
+    openApi.level !== 'red' &&
+    !(settlement.level === 'red' && pricing.level === 'red')
+  ) {
     stage = 1;
   }
 
   const nextStageSteps: string[] = [];
   if (stage < 2) {
     if (settlement.level !== 'green') {
-      nextStageSteps.push('Publish unauthenticated JSON settlement volume (USD) or settle counts with explicit UTC window.');
+      nextStageSteps.push(
+        hasUsdSettlement
+          ? 'Link verifiable on-chain settlement contracts or cryptographically signed public receipts for USD volume (off-chain API counters stay Stage 1).'
+          : 'Publish verifiable on-chain or signed-receipt USD settlement volume with an explicit completed UTC window.',
+      );
     }
     if (pricing.level !== 'green') {
       nextStageSteps.push('Expose keyless /v1/models JSON with per-1M input and output USD pricing.');
@@ -241,16 +287,28 @@ export function computeRosette(protocol: Protocol, ctx: RosetteContext = {}): Pr
     if (openApi.level !== 'green') {
       nextStageSteps.push('Include ISO-8601 source timestamps (generated_at / updated_at) on public JSON telemetry endpoints.');
     }
-    if (integrity.level === 'red' || integrity.level === 'amber') {
+    if (integrity.level !== 'green') {
       nextStageSteps.push('Resolve open data-integrity flags (untruncated provider arrays, native first-party token feeds, or verifiable TEE proofs).');
     }
+    if (hardware.level === 'red' || (protocol.family === 'tee' && hardware.level !== 'green')) {
+      nextStageSteps.push('Publish a live cryptographic TEE quote verifier endpoint (e.g. Intel TDX / NVIDIA attestation report) matching catalog models.');
+    }
+  }
+
+  const advisories: string[] = [];
+  if (!protocol.cacheSplitDisclosed && (has('tokens_24h') || has('tokens_total') || has('volume_usd'))) {
+    advisories.push(
+      'Prompt-cache split not yet disclosed: expose tokens_cached_24h alongside raw input/output tokens so uncached usage is measured directly.',
+    );
   }
 
   return {
     protocol: protocol.slug,
+    rubricVersion: '2.0',
     stage,
     stageLabel: STAGE_LABELS[stage],
     slices,
     nextStageSteps,
+    ...(advisories.length > 0 ? { advisories } : {}),
   };
 }

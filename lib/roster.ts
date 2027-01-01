@@ -147,6 +147,17 @@ export type Protocol = {
   about?: string;
   /** Public links that are not the site itself. Rendered only where present. */
   links?: { docs?: string; github?: string; dashboard?: string };
+  /**
+   * Rosette v2 settlement verification basis:
+   * - `onchain`: publicly verifiable on-chain settlement contracts/transactions
+   * - `receipts`: cryptographically signed public settlement receipts
+   * - `api-metered`: centralized gateway API volume counters without on-chain receipts
+   */
+  settlementVerification?: 'onchain' | 'receipts' | 'api-metered';
+  /** Public cryptographic TEE attestation verifier URL (when live quote verification is published). */
+  teeVerifierUrl?: string;
+  /** True when the protocol explicitly publishes `tokens_cached_24h` alongside raw token totals. */
+  cacheSplitDisclosed?: boolean;
 };
 
 const absent = (reason: string): Coverage => ({ status: 'absent', reason });
@@ -169,6 +180,7 @@ export const PROTOCOLS: Protocol[] = [
     name: 'AntSeed',
     family: 'router',
     chain: 'base',
+    settlementVerification: 'onchain',
     homepages: ['https://antseed.com', 'https://antseedstats.com'],
     sources: [
       {
@@ -286,6 +298,8 @@ export const PROTOCOLS: Protocol[] = [
     name: 'Surplus Intelligence',
     family: 'router',
     chain: 'base',
+    settlementVerification: 'api-metered',
+    cacheSplitDisclosed: true,
     homepages: ['https://www.surplusintelligence.ai'],
     sources: [
       {
@@ -593,6 +607,7 @@ export const PROTOCOLS: Protocol[] = [
     name: 'Chutes (SN64)',
     family: 'subnet',
     chain: 'bittensor',
+    cacheSplitDisclosed: true,
     homepages: ['https://chutes.ai'],
     sources: [
       {
@@ -762,6 +777,7 @@ export const PROTOCOLS: Protocol[] = [
     name: 'AkashML',
     family: 'compute',
     chain: 'cosmos',
+    settlementVerification: 'onchain',
     homepages: ['https://akash.network', 'https://console.akash.network'],
     sources: [
       {
@@ -1044,6 +1060,7 @@ export const PROTOCOLS: Protocol[] = [
     name: 'BlockRun',
     family: 'standalone',
     chain: 'base',
+    settlementVerification: 'onchain',
     homepages: ['https://blockrun.ai'],
     sources: [
       {
@@ -1835,6 +1852,8 @@ export const PROTOCOLS: Protocol[] = [
     name: 'Malibu',
     family: 'tee',
     chain: 'base',
+    teeVerifierUrl: 'https://malibu.tech/verify/',
+    cacheSplitDisclosed: true,
     homepages: ['https://malibu.tech', 'https://malibu.tech/verify/'],
     about:
       'Private and uncensored AI router running on Intel TDX with OpenAI/Anthropic-compatible APIs, Base and Solana USDC x402 pay-per-request billing, and a public TEE verification center.',
