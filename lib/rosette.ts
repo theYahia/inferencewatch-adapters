@@ -174,6 +174,7 @@ export function computeRosette(protocol: Protocol, ctx: RosetteContext = {}): Pr
   const hasWarn = violations.length > 0;
   const orOnly = has('tokens_24h_openrouter') && !has('tokens_24h') && !has('tokens_total') && !has('volume_usd');
 
+  const uniqueRules = [...new Set(violations.map((v) => v.rule))];
   let integrity: RosetteSlice;
   if (protocol.web2Benchmark) {
     integrity = {
@@ -187,7 +188,7 @@ export function computeRosette(protocol: Protocol, ctx: RosetteContext = {}): Pr
       id: 'integrity',
       label: 'Integrity',
       level: 'red',
-      detail: `Active data-integrity flag (${violations.map((v) => v.rule).slice(0, 2).join(', ')}).`,
+      detail: `Active data-integrity flag (${uniqueRules.slice(0, 2).join(', ')}).`,
     };
   } else if (hasWarn || orOnly) {
     integrity = {
@@ -195,7 +196,7 @@ export function computeRosette(protocol: Protocol, ctx: RosetteContext = {}): Pr
       label: 'Integrity',
       level: 'amber',
       detail: hasWarn
-        ? `Recorded data caution (${violations.map((v) => v.rule).slice(0, 2).join(', ')}).`
+        ? `Recorded data caution (${uniqueRules.slice(0, 2).join(', ')}).`
         : 'Token telemetry observed via OpenRouter channel only; direct traffic unverified.',
     };
   } else if (settlement.level === 'red' && pricing.level === 'red') {
