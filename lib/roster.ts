@@ -1830,6 +1830,54 @@ export const PROTOCOLS: Protocol[] = [
       active_sellers: absent('Single-operator inference and crypto-data API gateway.'),
     },
   },
+  {
+    slug: 'malibu',
+    name: 'Malibu',
+    family: 'tee',
+    chain: 'base',
+    homepages: ['https://malibu.tech', 'https://malibu.tech/verify/'],
+    about:
+      'Private and uncensored AI router running on Intel TDX with OpenAI/Anthropic-compatible APIs, Base and Solana USDC x402 pay-per-request billing, and a public TEE verification center.',
+    links: {
+      docs: 'https://malibu.tech/llms.txt',
+      dashboard: 'https://malibu.tech/verify/',
+    },
+    sources: [
+      {
+        adapterClass: 'catalog',
+        endpoint: 'https://x402.malibu.tech/v1/models',
+        probe: 'json',
+        evidence:
+          'HTTP 200 JSON {object:"list", data:[{id, context_length, x402:{inputUsdPerMillion, outputUsdPerMillion, networks:[eip155:8453, solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp]}}]}; 43 models with per-1M USD prices and public payTo addresses (Base 0xD3B957200BbD99F0666fe674D136fAA8020BCDD9, Solana F8whoeztqNo3CGyMNx4vy4ooiBZgFYaWrPNQJEGAGxXd).',
+        ownTimestamp: false,
+        note: 'Full router catalog (63 models) is also served at https://api.malibu.tech/v1/models and live verification metadata at https://malibu.tech/model-health.json.',
+      },
+      {
+        adapterClass: 'market',
+        endpoint: 'https://stats.malibu.tech/telemetry/v1.json',
+        probe: 'json',
+        evidence:
+          'HTTP 200 JSON matching inference.watch/telemetry/v1 (window:"24h_utc_completed") with UTC generated_at, cache-separated tokens_in_24h, tokens_out_24h, tokens_cached_24h, requests_24h, x402_pay_to, and intel-tdx attestation verifier URL. Excludes Antseed seller traffic to prevent double-counting.',
+        ownTimestamp: true,
+        note: 'settled_usd_24h is intentionally null; Base and Solana x402 payTo addresses are public for on-chain settlement verification.',
+      },
+    ],
+    coverage: {
+      models_count: { status: 'observed', adapter: 'catalog:malibu-x402', class: 'observed' },
+      price_in_per_1m: { status: 'observed', adapter: 'catalog:malibu-x402', class: 'observed' },
+      price_out_per_1m: { status: 'observed', adapter: 'catalog:malibu-x402', class: 'observed' },
+      tokens_24h: {
+        status: 'derived',
+        adapter: 'market:malibu-telemetry',
+        class: 'derived',
+        formula: 'tokens_in_24h + tokens_cached_24h + tokens_out_24h',
+      },
+      volume_usd: absent(
+        'Direct buyer USD spend is intentionally unpublished (settled_usd_24h: null); public Base (0xD3B957200BbD99F0666fe674D136fAA8020BCDD9) and Solana (F8whoeztqNo3CGyMNx4vy4ooiBZgFYaWrPNQJEGAGxXd) x402 payTo addresses are provided for on-chain verification.',
+      ),
+      active_sellers: absent('Router with unified API endpoints; underlying operator pool counts are not published.'),
+    },
+  },
 ];
 
 /** Which metrics belong to the canonical L1 comparison, in fixed order (plan §6). */

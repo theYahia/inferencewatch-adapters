@@ -22,6 +22,7 @@ import { nearaiStatsAdapter } from './nearai.ts';
 import { engyUsageAdapter } from './engy.ts';
 import { zerogStatsAdapter } from './zerog.ts';
 import { blockrunStatsAdapter } from './blockrun.ts';
+import { malibuCatalogAdapter, malibuTelemetryAdapter } from './malibu.ts';
 import { surplusAnalyticsAdapter } from './surplus-analytics.ts';
 import { surplusUsageAdapter } from './surplus-usage.ts';
 import { veniceStatsAdapter } from './venice-stats.ts';
@@ -60,6 +61,8 @@ export const ADAPTERS: Adapter[] = [
   engyUsageAdapter,
   zerogStatsAdapter,
   blockrunStatsAdapter,
+  malibuTelemetryAdapter,
+  malibuCatalogAdapter,
   surplusAnalyticsAdapter,
   surplusUsageAdapter,
   veniceStatsAdapter,
