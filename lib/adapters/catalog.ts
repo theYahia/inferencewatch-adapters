@@ -17,7 +17,19 @@ import type { Adapter, ModelRow, NormalizedResult, Violation } from './types.ts'
 
 type RawModel = Record<string, unknown>;
 
-type PricingDialect = 'openai' | 'venice' | 'chutes' | 'redpill' | 'minirouter' | 'zerog' | 'ionet' | 'primeintellect' | 'saygm' | 'none';
+type PricingDialect =
+  | 'openai'
+  | 'venice'
+  | 'chutes'
+  | 'redpill'
+  | 'minirouter'
+  | 'zerog'
+  | 'ionet'
+  | 'primeintellect'
+  | 'saygm'
+  | 'tinfoil'
+  | 'nanogpt'
+  | 'none';
 
 type CatalogConfig = {
   id: string;
@@ -117,6 +129,25 @@ function priceFrom(m: RawModel, dialect: PricingDialect): { in?: number; out?: n
         out: out === undefined ? undefined : out / 1e9,
       };
     }
+    case 'tinfoil': {
+      // Tinfoil publishes explicit per-1M fields: inputTokenPricePer1M / outputTokenPricePer1M.
+      return {
+        in: num(pricing?.inputTokenPricePer1M),
+        out: num(pricing?.outputTokenPricePer1M),
+      };
+    }
+    case 'nanogpt': {
+      // NanoGPT detailed catalog publishes `pricing: { prompt, completion, unit: "per_million_tokens" }`.
+      const prompt = num(pricing?.prompt);
+      const completion = num(pricing?.completion);
+      if (prompt === undefined || completion === undefined) return {};
+      const unit = typeof pricing?.unit === 'string' ? pricing.unit.toLowerCase() : '';
+      const mult = unit === 'per_million_tokens' || prompt > 0.001 || completion > 0.001 ? 1 : 1e6;
+      return {
+        in: prompt * mult,
+        out: completion * mult,
+      };
+    }
     default:
       return {};
   }
@@ -133,6 +164,7 @@ function hasNonTokenPricing(m: RawModel): boolean {
       'per_second_by_resolution',
       'per_unit',
       'per_1k_chars',
+      'input_character',
       'per_track',
       'per_generation',
       'default_generation_price',
@@ -363,26 +395,26 @@ export const catalogAdapters: Adapter[] = [
     id: 'catalog:tinfoil',
     protocol: 'tinfoil',
     endpoint: 'https://inference.tinfoil.sh/v1/models',
-    pricing: 'none',
+    pricing: 'tinfoil',
     teeFlag: () => true,
   }),
   makeCatalogAdapter({
     id: 'catalog:libertai',
     protocol: 'libertai',
     endpoint: 'https://api.libertai.io/v1/models',
-    pricing: 'none',
+    pricing: 'redpill',
   }),
   makeCatalogAdapter({
     id: 'catalog:nanogpt',
     protocol: 'nanogpt',
     endpoint: 'https://api.nano-gpt.com/api/v1/models?detailed=true',
-    pricing: 'none',
+    pricing: 'nanogpt',
   }),
   makeCatalogAdapter({
     id: 'catalog:nous',
     protocol: 'nous',
     endpoint: 'https://inference-api.nousresearch.com/v1/models',
-    pricing: 'none',
+    pricing: 'redpill',
   }),
   makeCatalogAdapter({
     id: 'catalog:gray',

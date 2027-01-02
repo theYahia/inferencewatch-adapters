@@ -378,7 +378,8 @@ async function main(): Promise<void> {
     { data: [{ id: 'claude-fable-5.1', context_length: 200000, x402: { inputUsdPerMillion: 10, outputUsdPerMillion: 50 } }] },
     ctx,
   );
-  assert.equal(malibuCatNorm.groups[0]?.models?.length, 3);
+  assert.equal(malibuCatNorm.groups[0]?.models?.length, 4);
+  assert.ok(malibuCatNorm.groups[0]?.models?.some((m) => m.metric === 'is_tee' && m.value === 1));
 
   // 3. Validate Official MCP Registry server.json manifest
   validateServerJson();

@@ -203,6 +203,8 @@ export const malibuCatalogAdapter: Adapter = {
       if (ctxLen !== undefined && ctxLen > 0) {
         rows.push({ modelId: id, metric: 'context_length', value: ctxLen, dataClass: 'observed', unit: 'count' });
       }
+      // All Malibu models execute inside Intel TDX enclaves (publicly attested at malibu.tech/verify/).
+      rows.push({ modelId: id, metric: 'is_tee', value: 1, dataClass: 'claimed', unit: 'boolean' });
     }
 
     return {

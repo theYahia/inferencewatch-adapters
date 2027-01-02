@@ -1683,6 +1683,8 @@ export const PROTOCOLS: Protocol[] = [
     ],
     coverage: {
       models_count: { status: 'observed', adapter: 'catalog', class: 'observed' },
+      price_in_per_1m: { status: 'observed', adapter: 'catalog', class: 'observed' },
+      price_out_per_1m: { status: 'observed', adapter: 'catalog', class: 'observed' },
       tokens_24h_openrouter: { status: 'observed', adapter: 'market', class: 'observed' },
       volume_usd: absent('No public USD settlement volume endpoint published.'),
       active_sellers: absent('Single attested TEE cloud operator.'),
@@ -1729,6 +1731,8 @@ export const PROTOCOLS: Protocol[] = [
     ],
     coverage: {
       models_count: { status: 'observed', adapter: 'catalog', class: 'observed' },
+      price_in_per_1m: { status: 'observed', adapter: 'catalog', class: 'observed' },
+      price_out_per_1m: { status: 'observed', adapter: 'catalog', class: 'observed' },
       volume_usd: absent('No public USD inference settlement volume endpoint published.'),
       mcap: { status: 'observed', adapter: 'token', class: 'observed' },
     },
@@ -1752,6 +1756,8 @@ export const PROTOCOLS: Protocol[] = [
     ],
     coverage: {
       models_count: { status: 'observed', adapter: 'catalog', class: 'observed' },
+      price_in_per_1m: { status: 'observed', adapter: 'catalog', class: 'observed' },
+      price_out_per_1m: { status: 'observed', adapter: 'catalog', class: 'observed' },
       volume_usd: absent('No public settlement volume endpoint published.'),
       active_sellers: absent('Single-operator multi-crypto relay gateway.'),
     },
@@ -1774,6 +1780,8 @@ export const PROTOCOLS: Protocol[] = [
     ],
     coverage: {
       models_count: { status: 'observed', adapter: 'catalog', class: 'observed' },
+      price_in_per_1m: { status: 'observed', adapter: 'catalog', class: 'observed' },
+      price_out_per_1m: { status: 'observed', adapter: 'catalog', class: 'observed' },
       volume_usd: absent('No public inference settlement volume endpoint published.'),
     },
   },
