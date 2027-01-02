@@ -29,12 +29,18 @@ import { veniceStatsAdapter } from './venice-stats.ts';
 import { defillamaFeesAdapters } from './defillama-fees.ts';
 import { liumFleetAdapter } from './lium.ts';
 import {
+  aihordeCatalogAdapter,
   arciumBlackthornModelsAdapter,
+  atlascloudCatalogAdapter,
   bankrDocsModelsAdapter,
   catalogAdapters,
+  eurouterCatalogAdapter,
+  fluxNetworkAdapter,
   gaianetNodesAdapter,
   heuristMeshCatalogAdapter,
+  opengradientStatsAdapter,
   openrouterProviderAdapters,
+  privatemodeManifestAdapter,
   x402engineCatalogAdapter,
 } from './catalog.ts';
 import { openrouterTokenAdapters } from './openrouter-tokens.ts';
@@ -54,6 +60,12 @@ export const ADAPTERS: Adapter[] = [
   arciumBlackthornModelsAdapter,
   bankrDocsModelsAdapter,
   gaianetNodesAdapter,
+  privatemodeManifestAdapter,
+  opengradientStatsAdapter,
+  fluxNetworkAdapter,
+  atlascloudCatalogAdapter,
+  aihordeCatalogAdapter,
+  eurouterCatalogAdapter,
   phalaAnalyticsAdapter,
   chutesLlmStatsAdapter,
   chutesMinersAdapter,

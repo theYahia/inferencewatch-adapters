@@ -24,7 +24,11 @@ const TRACKED_SUBNETS: readonly TrackedSubnet[] = [
   { netuid: 53, protocolSlug: 'engy' },
   { netuid: 28, protocolSlug: 'saygm' },
   { netuid: 51, protocolSlug: 'lium' },
-  { netuid: 95, protocolSlug: null },
+  { netuid: 95, protocolSlug: 'actual' },
+  { netuid: 90, protocolSlug: 'kubetee' },
+  { netuid: 92, protocolSlug: 'reax' },
+  { netuid: 96, protocolSlug: 'verathos' },
+  { netuid: 132, protocolSlug: 'kitani' },
 ];
 
 type JsonRpcBatchItem = {

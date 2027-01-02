@@ -37,6 +37,28 @@ type PricingDialect =
   | 'unaligned'
   | 'wowz'
   | 'depinas'
+  | 'usd_per_1m'
+  | 'onchainrouter'
+  | 'offrouter'
+  | 'telnyx'
+  | 'agentrxi'
+  | 'spaceresearch'
+  | 'synap402'
+  | 'payperwork'
+  | 'meowhale'
+  | 'basedai'
+  | 'kubetee'
+  | 'reax'
+  | 'verathos'
+  | 'kitani'
+  | 'apimodels'
+  | 'deepinfra'
+  | 'novita'
+  | 'huggingface'
+  | 'requesty'
+  | 'zenmux'
+  | 'synthetic'
+  | 'avian'
   | 'none';
 
 type CatalogConfig = {
@@ -67,8 +89,8 @@ function perTokenToPer1M(pricing: Record<string, unknown> | undefined): { in?: n
   const prompt = num(pricing?.prompt);
   const completion = num(pricing?.completion);
   return {
-    in: prompt === undefined ? undefined : prompt * 1e6,
-    out: completion === undefined ? undefined : completion * 1e6,
+    in: prompt !== undefined && prompt >= 0 ? prompt * 1e6 : undefined,
+    out: completion !== undefined && completion >= 0 ? completion * 1e6 : undefined,
   };
 }
 
@@ -220,6 +242,202 @@ function priceFrom(m: RawModel, dialect: PricingDialect): { in?: number; out?: n
         out: num(pricing?.output_per_million_tokens),
       };
     }
+    case 'usd_per_1m': {
+      // SellInference (Liquid Inference) & OpenAlmond publish `pricing: { input_usd_per_1m, output_usd_per_1m }` (USD/1M).
+      return {
+        in: num(pricing?.input_usd_per_1m),
+        out: num(pricing?.output_usd_per_1m),
+      };
+    }
+    case 'onchainrouter': {
+      // OnchainRouter publishes `pricing: { input_per_million_tokens, output_per_million_tokens }` (USD/1M).
+      return {
+        in: num(pricing?.input_per_million_tokens),
+        out: num(pricing?.output_per_million_tokens),
+      };
+    }
+    case 'offrouter': {
+      // OffRouter publishes top-level `input_usdc_per_mtok` / `output_usdc_per_mtok` (USD/1M).
+      return {
+        in: num(m.input_usdc_per_mtok),
+        out: num(m.output_usdc_per_mtok),
+      };
+    }
+    case 'telnyx': {
+      // Telnyx x402 publishes `pricing: { rates: { input, output } }` (USD/1M).
+      const rates = pricing?.rates as Record<string, unknown> | undefined;
+      return {
+        in: num(rates?.input),
+        out: num(rates?.output),
+      };
+    }
+    case 'agentrxi': {
+      // AgentRXI publishes `pricing: { per_million_input_tokens_usd, per_million_output_tokens_usd }` (USD/1M).
+      return {
+        in: num(pricing?.per_million_input_tokens_usd),
+        out: num(pricing?.per_million_output_tokens_usd),
+      };
+    }
+    case 'spaceresearch': {
+      // SpaceResearch publishes `pricing: { input_per_1m_usd, output_per_1m_usd }` (USD/1M).
+      return {
+        in: num(pricing?.input_per_1m_usd),
+        out: num(pricing?.output_per_1m_usd),
+      };
+    }
+    case 'synap402': {
+      // Synap402 publishes `pricing: { prompt_per_million, completion_per_million }` (USD/1M).
+      return {
+        in: num(pricing?.prompt_per_million),
+        out: num(pricing?.completion_per_million),
+      };
+    }
+    case 'payperwork': {
+      // PayPerWork lists raw provider_usd_per_million_tokens before its 1.4x gateway markup.
+      const raw = m.provider_usd_per_million_tokens as Record<string, unknown> | undefined;
+      const inp = num(raw?.input);
+      const out = num(raw?.output);
+      return {
+        in: inp === undefined ? undefined : Number((inp * 1.4).toFixed(6)),
+        out: out === undefined ? undefined : Number((out * 1.4).toFixed(6)),
+      };
+    }
+    case 'meowhale': {
+      // MEOWHALE publishes `x402: { input_per_1m_usd, output_per_1m_usd }` (USD/1M).
+      const x = m.x402 as Record<string, unknown> | undefined;
+      return {
+        in: num(x?.input_per_1m_usd),
+        out: num(x?.output_per_1m_usd),
+      };
+    }
+    case 'basedai': {
+      // Based AI publishes `pricing: { inputPerMillionTokens, outputPerMillionTokens }` (USDC/1M).
+      return {
+        in: num(pricing?.inputPerMillionTokens),
+        out: num(pricing?.outputPerMillionTokens),
+      };
+    }
+    case 'kubetee': {
+      // KubeTEE (SN90) publishes `usd_per_token: [{ input_cost_per_token, output_cost_per_token }]` (per token).
+      const list = Array.isArray(m.usd_per_token) ? (m.usd_per_token as RawModel[]) : [];
+      const row = list.find((x) => x.input_cost_per_token != null || x.output_cost_per_token != null);
+      const inp = num(row?.input_cost_per_token);
+      const out = num(row?.output_cost_per_token);
+      return {
+        in: inp !== undefined && inp >= 0 ? inp * 1e6 : undefined,
+        out: out !== undefined && out >= 0 ? out * 1e6 : undefined,
+      };
+    }
+    case 'reax': {
+      // REAX (SN92) publishes `prices: { USD: { global, eu }, output_tokens: "free" }` (USD/1M).
+      const prices = m.prices as Record<string, unknown> | undefined;
+      const usd = prices?.USD as Record<string, unknown> | undefined;
+      const inp = num(usd?.global) ?? num(usd?.eu);
+      const out = prices?.output_tokens === 'free' ? 0 : num(usd?.output);
+      return { in: inp, out };
+    }
+    case 'verathos': {
+      // Verathos (SN96) publishes `price: { usd_per_million_input_tokens, usd_per_million_output_tokens }`.
+      const price = m.price as Record<string, unknown> | undefined;
+      return {
+        in: num(price?.usd_per_million_input_tokens),
+        out: num(price?.usd_per_million_output_tokens),
+      };
+    }
+    case 'kitani': {
+      // Kitani (SN132) publishes top-level `suggested_input_price_per_million` / `suggested_output_price_per_million`.
+      return {
+        in: num(m.suggested_input_price_per_million),
+        out: num(m.suggested_output_price_per_million),
+      };
+    }
+    case 'apimodels': {
+      // ApiModels publishes `pricing: { currency:"USD", unit:"per_1m_tokens", tiers:[{key:"input",price},{key:"output",price}] }`.
+      if (pricing?.unit !== 'per_1m_tokens') return {};
+      const tiers = Array.isArray(pricing.tiers) ? (pricing.tiers as RawModel[]) : [];
+      const inp = num(tiers.find((t) => t.key === 'input')?.price);
+      const out = num(tiers.find((t) => t.key === 'output')?.price);
+      return { in: inp, out };
+    }
+    case 'deepinfra': {
+      // DeepInfra publishes `metadata: { pricing: { input_tokens, output_tokens } }` (USD/1M).
+      const meta = m.metadata as Record<string, unknown> | undefined;
+      const mp = meta?.pricing as Record<string, unknown> | undefined;
+      return {
+        in: num(mp?.input_tokens),
+        out: num(mp?.output_tokens),
+      };
+    }
+    case 'novita': {
+      // Novita publishes exact USD/1M decimals under `pricing.{prompt,completion}.price_per_m_decimal`
+      // (avoid integer `input_token_price_per_m` which is scaled by 1e4).
+      const tiered = Array.isArray(m.tiered_billing_configs) ? (m.tiered_billing_configs[0] as RawModel | undefined) : undefined;
+      const src = (m.is_tiered_billing === true ? (tiered?.pricing as Record<string, unknown> | undefined) : undefined) ?? pricing;
+      const pr = src?.prompt as Record<string, unknown> | undefined;
+      const co = src?.completion as Record<string, unknown> | undefined;
+      return {
+        in: num(pr?.price_per_m_decimal),
+        out: num(co?.price_per_m_decimal),
+      };
+    }
+    case 'huggingface': {
+      // HuggingFace Router publishes `providers: [{ status:"live", pricing:{ input, output } }]` (USD/1M).
+      const provs = Array.isArray(m.providers) ? (m.providers as RawModel[]) : [];
+      let bestIn: number | undefined;
+      let bestOut: number | undefined;
+      let bestScore = Infinity;
+      for (const p of provs) {
+        if (p.status !== 'live') continue;
+        const pp = p.pricing as Record<string, unknown> | undefined;
+        const inp = num(pp?.input);
+        const out = num(pp?.output);
+        if (inp === undefined || out === undefined || inp < 0 || out < 0) continue;
+        const score = 0.75 * inp + 0.25 * out;
+        if (score < bestScore) {
+          bestScore = score;
+          bestIn = inp;
+          bestOut = out;
+        }
+      }
+      return { in: bestIn, out: bestOut };
+    }
+    case 'requesty': {
+      // Requesty publishes top-level `input_price` / `output_price` in USD per single token.
+      const inp = num(m.input_price);
+      const out = num(m.output_price);
+      return {
+        in: inp !== undefined && inp >= 0 ? inp * 1e6 : undefined,
+        out: out !== undefined && out >= 0 ? out * 1e6 : undefined,
+      };
+    }
+    case 'zenmux': {
+      // ZenMux publishes plural `pricings: { prompt: [{ value, unit:"perMTokens", currency:"USD" }], completion: [...] }`.
+      const prs = m.pricings as Record<string, unknown> | undefined;
+      const p0 = Array.isArray(prs?.prompt) ? (prs.prompt[0] as RawModel | undefined) : undefined;
+      const c0 = Array.isArray(prs?.completion) ? (prs.completion[0] as RawModel | undefined) : undefined;
+      return {
+        in: p0?.unit === 'perMTokens' && p0?.currency === 'USD' ? num(p0.value) : undefined,
+        out: c0?.unit === 'perMTokens' && c0?.currency === 'USD' ? num(c0.value) : undefined,
+      };
+    }
+    case 'synthetic': {
+      // Synthetic publishes per-token USD strings with a leading `$` sign (e.g. "$0.0000006").
+      const clean = (v: unknown): number | undefined =>
+        typeof v === 'string' ? num(v.trim().replace(/^\$/, '')) : num(v);
+      const inp = clean(pricing?.prompt);
+      const out = clean(pricing?.completion);
+      return {
+        in: inp !== undefined && inp >= 0 ? inp * 1e6 : undefined,
+        out: out !== undefined && out >= 0 ? out * 1e6 : undefined,
+      };
+    }
+    case 'avian': {
+      // Avian publishes `pricing: { input_per_million, output_per_million }` (USD/1M).
+      return {
+        in: num(pricing?.input_per_million),
+        out: num(pricing?.output_per_million),
+      };
+    }
     default:
       return {};
   }
@@ -249,12 +467,48 @@ function hasNonTokenPricing(m: RawModel): boolean {
       'min_charge_usd',
       'per_call',
       'note',
+      'usd_per_image_from',
+      'usd_per_video_second',
+      'usd_per_second',
+      'usd_per_1m_chars',
+      'per_image_unit',
+      'input_characters',
+      'output_seconds',
+      'input_seconds',
     ]) {
       const val = pricing[key];
       if (val !== undefined && val !== null && val !== '' && (!Array.isArray(val) || val.length > 0)) {
         return true;
       }
     }
+    if (
+      typeof pricing.unit === 'string' &&
+      pricing.unit.trim() !== '' &&
+      !['per_1m_tokens', 'USD per 1M tokens', 'per_million_tokens', 'perMTokens'].includes(pricing.unit.trim())
+    ) {
+      return true;
+    }
+  }
+  const metaPricing = (m.metadata as Record<string, unknown> | undefined)?.pricing as Record<string, unknown> | undefined;
+  if (metaPricing && typeof metaPricing === 'object') {
+    for (const key of ['input_characters', 'per_image_unit', 'output_seconds', 'input_seconds', 'per_image']) {
+      if (metaPricing[key] !== undefined && metaPricing[key] !== null) return true;
+    }
+  }
+  const pricings = m.pricings as Record<string, unknown> | undefined;
+  if (pricings && typeof pricings === 'object') {
+    for (const key of ['audio_and_video', 'video', 'audio_input', 'image', 'request']) {
+      const val = pricings[key];
+      if (Array.isArray(val) && val.length > 0) return true;
+    }
+  }
+  if (Array.isArray(m.usd_per_token)) {
+    for (const row of m.usd_per_token as RawModel[]) {
+      if (row.output_cost_per_image != null || row.output_cost_per_video_per_second != null) return true;
+    }
+  }
+  if (typeof m.modality === 'string' && ['image', 'video', 'audio', 'speech', 'tts', 'stt'].includes(m.modality.toLowerCase())) {
+    return true;
   }
   const pricingUsd = m.pricing_usd as Record<string, unknown> | undefined;
   if (pricingUsd && typeof pricingUsd === 'object') {
@@ -305,7 +559,9 @@ export function makeCatalogAdapter(cfg: CatalogConfig): Adapter {
               ? m.model_id.trim()
               : typeof m.name === 'string' && m.name.trim()
                 ? m.name.trim()
-                : undefined;
+                : typeof m.model === 'string' && m.model.trim()
+                  ? m.model.trim()
+                  : undefined;
         if (!id) continue;
 
         const { in: priceIn, out: priceOut } = priceFrom(m, cfg.pricing);
@@ -317,7 +573,16 @@ export function makeCatalogAdapter(cfg: CatalogConfig): Adapter {
         }
         if (priceIn !== undefined || priceOut !== undefined || hasNonTokenPricing(m)) priced += 1;
 
-        const context = num(m.context_length) ?? num(m.context_window) ?? num(m.context);
+        const metaObj = m.metadata as Record<string, unknown> | undefined;
+        const context =
+          num(m.context_length) ??
+          num(m.context_window) ??
+          num(m.contextWindow) ??
+          num(m.contextLength) ??
+          num(m.context_size) ??
+          num(m.max_input_tokens) ??
+          num(metaObj?.context_length) ??
+          num(m.context);
         if (context !== undefined) rows.push({ modelId: id, metric: 'context_length', value: context, dataClass: 'observed', unit: 'count' });
 
         // Catalog-only protocols (no pricing) must still record that the model EXISTS.
@@ -605,6 +870,283 @@ export const catalogAdapters: Adapter[] = [
     protocol: 'depinas',
     endpoint: 'https://depin.as/api/public/v1/models',
     pricing: 'depinas',
+  }),
+  // ── Wave 3: Verified Base USDC x402 & Tempo MPP Gateways ──
+  makeCatalogAdapter({
+    id: 'catalog:liquidinference',
+    protocol: 'liquidinference',
+    endpoint: 'https://sellinference.com/v1/models',
+    pricing: 'usd_per_1m',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:halfoff',
+    protocol: 'halfoff',
+    endpoint: 'https://halfoff.dev/x402/v1/models',
+    pricing: 'openai',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:lovelyrouter',
+    protocol: 'lovelyrouter',
+    endpoint: 'https://lovelyrouter.com/v1/models',
+    pricing: 'openai',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:gondola',
+    protocol: 'gondola',
+    endpoint: 'https://api.gondola-ai.com/v1/models',
+    pricing: 'primeintellect',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:onchainrouter',
+    protocol: 'onchainrouter',
+    endpoint: 'https://onchainrouter.dev/v1/models',
+    pricing: 'onchainrouter',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:offrouter',
+    protocol: 'offrouter',
+    endpoint: 'https://offrouter.org/v1/models',
+    pricing: 'offrouter',
+    teeFlag: (m) => m.private === true,
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:paxiom',
+    protocol: 'paxiom',
+    endpoint: 'https://api.paxiom.org/v1/models',
+    pricing: 'redpill',
+    teeFlag: () => true,
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:openalmond',
+    protocol: 'openalmond',
+    endpoint: 'https://app.openalmond.org/x402/v1/models',
+    pricing: 'usd_per_1m',
+    teeFlag: (m) => /-tee$/i.test(String(m.id ?? '')),
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:telnyx-x402',
+    protocol: 'telnyx-x402',
+    endpoint: 'https://x402.telnyx.com/v1/models',
+    pricing: 'telnyx',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:agentrxi',
+    protocol: 'agentrxi',
+    endpoint: 'https://agentrxi.com/v1/models',
+    pricing: 'agentrxi',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:spaceresearch',
+    protocol: 'spaceresearch',
+    endpoint: 'https://spaceresearch.ai/api/v1/models',
+    pricing: 'spaceresearch',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:synap402',
+    protocol: 'synap402',
+    endpoint: 'https://synap402.com/v1/models',
+    pricing: 'synap402',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:payperwork',
+    protocol: 'payperwork',
+    endpoint: 'https://payperwork.app/ai/v1/models',
+    pricing: 'payperwork',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:meowhale',
+    protocol: 'meowhale',
+    endpoint: 'https://x402.meowhale.com/v1/models',
+    pricing: 'meowhale',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:mapleai-shop',
+    protocol: 'mapleai-shop',
+    endpoint: 'https://base.mapleai.shop/v1/models',
+    pricing: 'openai',
+  }),
+  // ── Wave 3: Bittensor Subnets, TEE, DePIN, Monero/USDT & Agent Economies ──
+  makeCatalogAdapter({
+    id: 'catalog:kubetee',
+    protocol: 'kubetee',
+    endpoint: 'https://llm.kubetee.ai/gamma/pricing.json',
+    pricing: 'kubetee',
+    listKey: 'models',
+    teeFlag: (m) => /-tee$/i.test(String(m.model ?? '')),
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:reax',
+    protocol: 'reax',
+    endpoint: 'https://api.decisionmodels.io/v1/models',
+    pricing: 'reax',
+    teeFlag: (m) => m.tee === true,
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:verathos',
+    protocol: 'verathos',
+    endpoint: 'https://api.verathos.ai/v1/models',
+    pricing: 'verathos',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:kitani',
+    protocol: 'kitani',
+    endpoint: 'https://api.kitani.ai/v1/models',
+    pricing: 'kitani',
+    providersField: 'providers',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:wokey',
+    protocol: 'wokey',
+    endpoint: 'https://wokey.ai/v1/models',
+    pricing: 'redpill',
+    teeFlag: () => true,
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:salad',
+    protocol: 'salad',
+    endpoint: 'https://ai.salad.cloud/v1/models',
+    pricing: 'none',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:virtuals-compute',
+    protocol: 'virtuals-compute',
+    endpoint: 'https://compute.virtuals.io/v1/models',
+    pricing: 'openai',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:based-ai',
+    protocol: 'based-ai',
+    endpoint: 'https://ai.based.one/v1/models',
+    pricing: 'basedai',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:boundless-mpp',
+    protocol: 'boundless-mpp',
+    endpoint: 'https://api.inference.boundless.network/mpp/v1/models',
+    pricing: 'openai',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:orthogonal-baseten',
+    protocol: 'orthogonal-baseten',
+    endpoint: 'https://mpp.orthogonal.com/baseten/v1/models',
+    pricing: 'redpill',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:openuncensored',
+    protocol: 'openuncensored',
+    endpoint: 'https://api.openuncensored.com/v1/models',
+    pricing: 'redpill',
+    providersField: 'providers',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:anonrouter',
+    protocol: 'anonrouter',
+    endpoint: 'https://anonrouter.cc/v1/models',
+    pricing: 'redpill',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:ozeye',
+    protocol: 'ozeye',
+    endpoint: 'https://ozeye.ai/v1/models',
+    pricing: 'none',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:apimodels',
+    protocol: 'apimodels',
+    endpoint: 'https://api.apimodels.app/v1/models',
+    pricing: 'apimodels',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:model-sale',
+    protocol: 'model-sale',
+    endpoint: 'https://api.model.sale/v1/models',
+    pricing: 'none',
+  }),
+  // ── Wave 3: Global Web2 Serverless & Aggregator Benchmarks (`web2Benchmark: true`) ──
+  makeCatalogAdapter({
+    id: 'catalog:openrouter',
+    protocol: 'openrouter',
+    endpoint: 'https://openrouter.ai/api/v1/models',
+    pricing: 'redpill',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:huggingface',
+    protocol: 'huggingface',
+    endpoint: 'https://router.huggingface.co/v1/models',
+    pricing: 'huggingface',
+    providersField: 'providers',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:deepinfra',
+    protocol: 'deepinfra',
+    endpoint: 'https://api.deepinfra.com/v1/openai/models',
+    pricing: 'deepinfra',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:novita',
+    protocol: 'novita',
+    endpoint: 'https://api.novita.ai/v3/openai/models',
+    pricing: 'novita',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:featherless',
+    protocol: 'featherless',
+    endpoint: 'https://api.featherless.ai/v1/models',
+    pricing: 'openai',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:sambanova',
+    protocol: 'sambanova',
+    endpoint: 'https://api.sambanova.ai/v1/models',
+    pricing: 'redpill',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:friendli',
+    protocol: 'friendli',
+    endpoint: 'https://api.friendli.ai/serverless/v1/models',
+    pricing: 'redpill',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:ovhcloud',
+    protocol: 'ovhcloud',
+    endpoint: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/models',
+    pricing: 'redpill',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:requesty',
+    protocol: 'requesty',
+    endpoint: 'https://router.requesty.ai/v1/models',
+    pricing: 'requesty',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:zenmux',
+    protocol: 'zenmux',
+    endpoint: 'https://zenmux.ai/api/v1/models',
+    pricing: 'zenmux',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:publicai',
+    protocol: 'publicai',
+    endpoint: 'https://api.publicai.co/v1/models',
+    pricing: 'openai',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:synthetic',
+    protocol: 'synthetic',
+    endpoint: 'https://api.synthetic.new/openai/v1/models',
+    pricing: 'synthetic',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:avian',
+    protocol: 'avian',
+    endpoint: 'https://api.avian.io/v1/models',
+    pricing: 'avian',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:inception',
+    protocol: 'inception',
+    endpoint: 'https://api.inceptionlabs.ai/v1/models',
+    pricing: 'redpill',
   }),
 ];
 
@@ -1008,6 +1550,309 @@ export const gaianetNodesAdapter: Adapter = {
             dataClass: 'observed',
             unit: 'boolean',
           })),
+        },
+      ],
+    };
+  },
+};
+
+// ─────────────── Wave 3 Custom Adapters (TEE Manifest, DePIN Fleet, Crypto Clouds) ───────────────
+
+const PRIVATEMODE_MANIFEST_ENDPOINT = 'https://cdn.confidential.cloud/privatemode/v2/manifest.json';
+
+export const privatemodeManifestAdapter: Adapter = {
+  id: 'catalog:privatemode',
+  protocol: 'privatemode',
+  adapterClass: 'catalog',
+  version: '1.0.0',
+  endpoint: PRIVATEMODE_MANIFEST_ENDPOINT,
+  cadenceMinutes: 180,
+  limitations: [
+    'Reads live Contrast AMD SEV-SNP / Intel TDX workload attestation manifest from cdn.confidential.cloud/privatemode/v2/manifest.json.',
+    'Per-1M token prices are key-gated on api.privatemode.ai and not published in the attestation manifest.',
+  ],
+
+  async fetch() {
+    const { data, res } = await fetchJson<Record<string, unknown>>(PRIVATEMODE_MANIFEST_ENDPOINT, {
+      timeoutMs: 30_000,
+      retries: 2,
+    });
+    return { res, data };
+  },
+
+  normalize(data): NormalizedResult {
+    const payload = data as { Policies?: Record<string, { SANs?: string[] }> } | null;
+    const policies = payload?.Policies;
+    if (!policies || typeof policies !== 'object') {
+      throw new Error('catalog:privatemode: manifest has no Policies map');
+    }
+    const seen = new Set<string>();
+    for (const pol of Object.values(policies)) {
+      const sans = Array.isArray(pol?.SANs) ? pol.SANs : [];
+      for (const san of sans) {
+        const m = /^workload-(.+)$/.exec(String(san ?? '').trim());
+        if (m?.[1]) seen.add(m[1]);
+      }
+    }
+    const rows: ModelRow[] = [];
+    for (const modelId of seen) {
+      rows.push({ modelId, metric: 'listed', value: 1, dataClass: 'observed', unit: 'boolean' });
+      rows.push({ modelId, metric: 'is_tee', value: 1, dataClass: 'observed', unit: 'boolean' });
+    }
+    return {
+      groups: [
+        {
+          protocol: 'privatemode',
+          network: [{ metric: 'models_count', value: seen.size, unit: 'count', dataClass: 'observed' }],
+          models: rows,
+        },
+      ],
+    };
+  },
+};
+
+const OPENGRADIENT_COUNT_ENDPOINT = 'https://api.opengradient.ai/api/v0/models/count';
+
+export const opengradientStatsAdapter: Adapter = {
+  id: 'catalog:opengradient',
+  protocol: 'opengradient',
+  adapterClass: 'catalog',
+  version: '1.0.0',
+  endpoint: OPENGRADIENT_COUNT_ENDPOINT,
+  cadenceMinutes: 180,
+  limitations: [
+    'Reads total hosted model count from OpenGradient Model Hub API (/api/v0/models/count).',
+    'Covers verifiable TEE/zkML/LLM hub models; individual per-1M token pricing is not exposed in /count.',
+  ],
+
+  async fetch() {
+    const { data, res } = await fetchJson<{ count?: number }>(OPENGRADIENT_COUNT_ENDPOINT, {
+      timeoutMs: 30_000,
+      retries: 2,
+    });
+    return { res, data };
+  },
+
+  normalize(data): NormalizedResult {
+    const count = num((data as { count?: unknown } | null)?.count);
+    if (count === undefined || count < 0) {
+      throw new Error('catalog:opengradient: missing numeric count');
+    }
+    return {
+      groups: [
+        {
+          protocol: 'opengradient',
+          network: [{ metric: 'models_count', value: count, unit: 'count', dataClass: 'observed' }],
+          models: [],
+        },
+      ],
+    };
+  },
+};
+
+const FLUX_NODES_ENDPOINT = 'https://stats.runonflux.io/fluxinfo?projection=tier';
+
+export const fluxNetworkAdapter: Adapter = {
+  id: 'catalog:flux',
+  protocol: 'flux',
+  adapterClass: 'market',
+  version: '1.0.0',
+  endpoint: FLUX_NODES_ENDPOINT,
+  cadenceMinutes: 180,
+  limitations: [
+    'Reads live confirmed Cumulus/Nimbus/Stratus DePIN node count from stats.runonflux.io/fluxinfo.',
+    'Represents total Flux DePIN compute nodes backing FluxAI/FluxLLM; direct /v1/models requires bearer auth.',
+  ],
+
+  async fetch() {
+    const { data, res } = await fetchJson<unknown>(FLUX_NODES_ENDPOINT, {
+      timeoutMs: 45_000,
+      retries: 2,
+    });
+    return { res, data };
+  },
+
+  normalize(data): NormalizedResult {
+    const payload = data as { data?: unknown[] } | unknown[] | null;
+    const arr = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : null;
+    if (!arr) throw new Error('catalog:flux: expected array of Flux nodes');
+    return {
+      groups: [
+        {
+          protocol: 'flux',
+          network: [{ metric: 'active_sellers', value: arr.length, unit: 'count', dataClass: 'observed' }],
+          models: [],
+        },
+      ],
+    };
+  },
+};
+
+const ATLASCLOUD_MODELS_ENDPOINT = 'https://api.atlascloud.ai/api/v1/models';
+
+export const atlascloudCatalogAdapter: Adapter = {
+  id: 'catalog:atlascloud',
+  protocol: 'atlascloud',
+  adapterClass: 'catalog',
+  version: '1.0.0',
+  endpoint: ATLASCLOUD_MODELS_ENDPOINT,
+  cadenceMinutes: 120,
+  limitations: [
+    'Reads Text LLM catalog entries (type === "Text") with USD/1M actual pricing and average TPS/latency from api.atlascloud.ai/api/v1/models.',
+  ],
+
+  async fetch() {
+    const { data, res } = await fetchJson<{ data?: RawModel[] }>(ATLASCLOUD_MODELS_ENDPOINT, {
+      timeoutMs: 45_000,
+      retries: 2,
+    });
+    return { res, data };
+  },
+
+  normalize(data): NormalizedResult {
+    const list = (data as { data?: RawModel[] } | null)?.data;
+    if (!Array.isArray(list)) throw new Error('catalog:atlascloud: payload has no data[]');
+    const textModels = list.filter((m) => String(m.type ?? '').toLowerCase() === 'text');
+    const rows: ModelRow[] = [];
+    for (const m of textModels) {
+      const id = typeof m.model === 'string' && m.model.trim() ? m.model.trim() : typeof m.id === 'string' ? m.id.trim() : '';
+      if (!id) continue;
+      const actual = (m.price as Record<string, unknown> | undefined)?.actual as Record<string, unknown> | undefined;
+      const pIn = num(actual?.input_price);
+      const pOut = num(actual?.output_price);
+      if (pIn !== undefined && pIn >= 0) {
+        rows.push({ modelId: id, metric: 'price_in_per_1m', value: pIn, dataClass: 'observed', unit: 'usd_per_1m' });
+      }
+      if (pOut !== undefined && pOut >= 0) {
+        rows.push({ modelId: id, metric: 'price_out_per_1m', value: pOut, dataClass: 'observed', unit: 'usd_per_1m' });
+      }
+      const ctx = num(m.contextLength);
+      if (ctx !== undefined && ctx > 0) {
+        rows.push({ modelId: id, metric: 'context_length', value: ctx, dataClass: 'observed', unit: 'count' });
+      }
+      const tps = num(m.avgTotalTPS);
+      if (tps !== undefined && tps > 0) {
+        rows.push({ modelId: id, metric: 'tps_avg', value: tps, dataClass: 'observed', unit: 'tokens_per_sec' });
+      }
+      const latSec = num(m.avgLatency);
+      if (latSec !== undefined && latSec > 0) {
+        rows.push({ modelId: id, metric: 'ttft_avg_ms', value: latSec * 1000, dataClass: 'observed', unit: 'ms' });
+      }
+    }
+    return {
+      groups: [
+        {
+          protocol: 'atlascloud',
+          network: [{ metric: 'models_count', value: textModels.length, unit: 'count', dataClass: 'observed' }],
+          models: rows,
+        },
+      ],
+    };
+  },
+};
+
+const AIHORDE_MODELS_ENDPOINT = 'https://aihorde.net/api/v2/status/models?type=text';
+
+export const aihordeCatalogAdapter: Adapter = {
+  id: 'catalog:aihorde',
+  protocol: 'aihorde',
+  adapterClass: 'catalog',
+  version: '1.0.0',
+  endpoint: AIHORDE_MODELS_ENDPOINT,
+  cadenceMinutes: 120,
+  limitations: [
+    'Reads live active text LLM models and volunteer worker counts from aihorde.net/api/v2/status/models?type=text.',
+    'AI Horde is volunteer-powered and free (kudos priority), so USD token prices stay absent.',
+  ],
+
+  async fetch() {
+    const { data, res } = await fetchJson<RawModel[]>(AIHORDE_MODELS_ENDPOINT, {
+      timeoutMs: 30_000,
+      retries: 2,
+    });
+    return { res, data };
+  },
+
+  normalize(data): NormalizedResult {
+    if (!Array.isArray(data)) throw new Error('catalog:aihorde: expected root JSON array');
+    const rows: ModelRow[] = [];
+    let totalWorkers = 0;
+    let listedCount = 0;
+    for (const m of data as RawModel[]) {
+      const id = typeof m.name === 'string' && m.name.trim() ? m.name.trim() : '';
+      if (!id) continue;
+      listedCount += 1;
+      rows.push({ modelId: id, metric: 'listed', value: 1, dataClass: 'observed', unit: 'boolean' });
+      const wc = num(m.count) ?? num(m.worker_count);
+      if (wc !== undefined && wc >= 0) {
+        totalWorkers += wc;
+        rows.push({ modelId: id, metric: 'providers_count', value: wc, dataClass: 'observed', unit: 'count' });
+      }
+    }
+    return {
+      groups: [
+        {
+          protocol: 'aihorde',
+          network: [
+            { metric: 'models_count', value: listedCount, unit: 'count', dataClass: 'observed' },
+            ...(totalWorkers > 0 ? [{ metric: 'active_sellers' as const, value: totalWorkers, unit: 'count' as const, dataClass: 'observed' as const }] : []),
+          ],
+          models: rows,
+        },
+      ],
+    };
+  },
+};
+
+const EUROUTER_MODELS_ENDPOINT = 'https://api.eurouter.ai/v1/models';
+
+export const eurouterCatalogAdapter: Adapter = {
+  id: 'catalog:eurouter',
+  protocol: 'eurouter',
+  adapterClass: 'catalog',
+  version: '1.0.0',
+  endpoint: EUROUTER_MODELS_ENDPOINT,
+  cadenceMinutes: 120,
+  limitations: [
+    'Reads strictly USD-denominated models (pricing.currency === "USD") from api.eurouter.ai/v1/models to avoid EUR/USD currency mixing.',
+    'Tracked solely as an EU sovereign Web2 benchmark (web2Benchmark: true).',
+  ],
+
+  async fetch() {
+    const { data, res } = await fetchJson<{ data?: RawModel[] }>(EUROUTER_MODELS_ENDPOINT, {
+      timeoutMs: 30_000,
+      retries: 2,
+    });
+    return { res, data };
+  },
+
+  normalize(data): NormalizedResult {
+    const list = (data as { data?: RawModel[] } | null)?.data;
+    if (!Array.isArray(list)) throw new Error('catalog:eurouter: payload has no data[]');
+    const rows: ModelRow[] = [];
+    for (const m of list) {
+      const id = typeof m.id === 'string' && m.id.trim() ? m.id.trim() : '';
+      if (!id) continue;
+      const pr = m.pricing as Record<string, unknown> | undefined;
+      if (String(pr?.currency ?? '').toUpperCase() !== 'USD') continue;
+      const { in: pIn, out: pOut } = perTokenToPer1M(pr);
+      if (pIn !== undefined) {
+        rows.push({ modelId: id, metric: 'price_in_per_1m', value: pIn, dataClass: 'observed', unit: 'usd_per_1m' });
+      }
+      if (pOut !== undefined) {
+        rows.push({ modelId: id, metric: 'price_out_per_1m', value: pOut, dataClass: 'observed', unit: 'usd_per_1m' });
+      }
+      const ctx = num(m.context_length);
+      if (ctx !== undefined && ctx > 0) {
+        rows.push({ modelId: id, metric: 'context_length', value: ctx, dataClass: 'observed', unit: 'count' });
+      }
+    }
+    return {
+      groups: [
+        {
+          protocol: 'eurouter',
+          network: [{ metric: 'models_count', value: list.length, unit: 'count', dataClass: 'observed' }],
+          models: rows,
         },
       ],
     };
