@@ -181,10 +181,11 @@ function priceFrom(m: RawModel, dialect: PricingDialect): { in?: number; out?: n
       };
     }
     case 'opencheap': {
-      // OpenCheap publishes `pricing: { promptUsdPerM, completionUsdPerM }` (USD/1M).
+      // OpenCheap publishes `price: { promptUsdPerM, completionUsdPerM }` (USD/1M).
+      const price = (m.price as Record<string, unknown> | undefined) ?? pricing;
       return {
-        in: num(pricing?.promptUsdPerM),
-        out: num(pricing?.completionUsdPerM),
+        in: num(price?.promptUsdPerM),
+        out: num(price?.completionUsdPerM),
       };
     }
     case 'taifoon': {

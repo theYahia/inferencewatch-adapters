@@ -213,10 +213,18 @@ export const antseedPricesAdapter = antseedAdapter({
     const bestCleanByModel = new Map<string, { in: number; out: number; blended: number; listIn?: number }>();
     const bestFallbackByModel = new Map<string, { in: number; out: number; blended: number; listIn?: number }>();
     const freeModels = new Set<string>();
+    const blockedPeers = new Set([
+      'b269dc2c211dfcd926222b4b2b82a731d22fb1a6', // Edith AI (wash trading)
+      'cac84d951c52407e4105a54e54177f77bb7c71b4', // HallPass (2/2 ERROR timeout/502)
+      'a18699a66e6c5d1ce18e38ce27f372468ea5d283', // Musy Labs (false 10x cache discount + token overbilling)
+    ]);
 
     for (const l of listings) {
       const model = (l.model ?? l.advertised_as) as string | undefined;
       if (!model) continue;
+
+      const peerId = String(l.peer_id ?? l.peerId ?? '').trim().toLowerCase();
+      if (peerId && blockedPeers.has(peerId)) continue;
 
       const caps = Array.isArray(l.capabilities) ? l.capabilities.map((c) => String(c).toLowerCase()) : [];
       if (caps.length > 0 && !caps.includes('chat')) continue;
