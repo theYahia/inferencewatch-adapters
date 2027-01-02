@@ -207,27 +207,63 @@ export const antseedPricesAdapter = antseedAdapter({
     const total = num(data?.total) ?? listings.length;
     const savePcts: number[] = [];
     const models: ModelRow[] = [];
-    const bestByModel = new Map<string, { in?: number; out?: number; listIn?: number; listOut?: number }>();
+    // Track paired (in, out) offers from the SAME seller to prevent unpaired inverted-price bugs
+    // and prefer healthy/verified/organic/rep>=10 sellers so rep=0 model-substitution scams
+    // (e.g. diffCount>0 traps) never hijack the reported spot floor.
+    const bestCleanByModel = new Map<string, { in: number; out: number; blended: number; listIn?: number }>();
+    const bestFallbackByModel = new Map<string, { in: number; out: number; blended: number; listIn?: number }>();
+    const freeModels = new Set<string>();
 
     for (const l of listings) {
       const model = (l.model ?? l.advertised_as) as string | undefined;
       if (!model) continue;
 
-      const save = num(l.save_pct);
-      if (save !== undefined) savePcts.push(save);
+      const caps = Array.isArray(l.capabilities) ? l.capabilities.map((c) => String(c).toLowerCase()) : [];
+      if (caps.length > 0 && !caps.includes('chat')) continue;
 
       const inPerM = num(l.input_usd_per_m);
       const outPerM = num(l.output_usd_per_m);
       const listIn = num(l.list_input_usd_per_m);
       const free = l.free === true;
 
-      if (free) models.push({ modelId: model, metric: 'is_free', value: 1, dataClass: 'observed', unit: 'boolean' });
+      if (free) freeModels.add(model);
 
-      const entry = bestByModel.get(model) ?? {};
-      if (inPerM !== undefined && (entry.in === undefined || inPerM < entry.in)) entry.in = inPerM;
-      if (outPerM !== undefined && (entry.out === undefined || outPerM < entry.out)) entry.out = outPerM;
-      if (listIn !== undefined) entry.listIn = listIn;
-      bestByModel.set(model, entry);
+      const hasTrustMeta =
+        l.health !== undefined || l.reputation !== undefined || l.verified !== undefined || l.organic !== undefined;
+      const rep = num(l.reputation);
+      const isCleanSeller =
+        !hasTrustMeta ||
+        ((l.health === undefined || l.health === 'healthy') &&
+          l.live !== false &&
+          l.verified !== false &&
+          l.organic !== false &&
+          (rep === undefined || rep >= 10));
+
+      const save = num(l.save_pct);
+      if (save !== undefined && isCleanSeller) savePcts.push(save);
+
+      if (inPerM === undefined || outPerM === undefined) continue;
+      // Reject inverted quotes where input > 1.5x output on paid rows.
+      if (outPerM > 0 && inPerM > outPerM * 1.5) continue;
+      // Reject $0/$0 scam listings on models that have a published non-zero list price unless explicitly clean.
+      if (inPerM === 0 && outPerM === 0 && listIn !== undefined && listIn > 0 && !isCleanSeller) continue;
+
+      const blended = (3 * inPerM + outPerM) / 4;
+      const targetMap = isCleanSeller ? bestCleanByModel : bestFallbackByModel;
+      const prev = targetMap.get(model);
+      if (!prev || blended < prev.blended) {
+        targetMap.set(model, { in: inPerM, out: outPerM, blended, listIn: listIn ?? prev?.listIn });
+      } else if (listIn !== undefined && prev.listIn === undefined) {
+        prev.listIn = listIn;
+      }
+    }
+
+    const bestByModel = new Map<string, { in: number; out: number; listIn?: number }>();
+    for (const [m, e] of bestFallbackByModel) bestByModel.set(m, e);
+    for (const [m, e] of bestCleanByModel) bestByModel.set(m, e);
+
+    for (const modelId of freeModels) {
+      models.push({ modelId, metric: 'is_free', value: 1, dataClass: 'observed', unit: 'boolean' });
     }
 
     for (const [modelId, e] of bestByModel) {

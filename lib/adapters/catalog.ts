@@ -29,6 +29,14 @@ type PricingDialect =
   | 'saygm'
   | 'tinfoil'
   | 'nanogpt'
+  | 'architect'
+  | 'chit402'
+  | 'ppq'
+  | 'opencheap'
+  | 'taifoon'
+  | 'unaligned'
+  | 'wowz'
+  | 'depinas'
   | 'none';
 
 type CatalogConfig = {
@@ -36,6 +44,8 @@ type CatalogConfig = {
   protocol: string;
   endpoint: string;
   pricing: PricingDialect;
+  /** Top-level array key (`data` by default; `models` for Unaligned). */
+  listKey?: 'data' | 'models';
   /** Does this endpoint expose a TEE flag we can carry as a claim? */
   teeFlag?: (m: RawModel) => boolean | undefined;
   /** Optional provider/seller list per model. */
@@ -148,6 +158,67 @@ function priceFrom(m: RawModel, dialect: PricingDialect): { in?: number; out?: n
         out: completion * mult,
       };
     }
+    case 'architect': {
+      // Architect Inference publishes top-level `min_input_usd_per_mtok` / `min_output_usd_per_mtok` (per 1M).
+      return {
+        in: num(m.min_input_usd_per_mtok) ?? num(pricing?.min_input_usd_per_mtok),
+        out: num(m.min_output_usd_per_mtok) ?? num(pricing?.min_output_usd_per_mtok),
+      };
+    }
+    case 'chit402': {
+      // Chit402 publishes `pricing: { price_per_million: { input, output } }` (USD/1M).
+      const ppm = pricing?.price_per_million as Record<string, unknown> | undefined;
+      return {
+        in: num(ppm?.input),
+        out: num(ppm?.output),
+      };
+    }
+    case 'ppq': {
+      // PayPerQ (ppq.ai) publishes `pricing: { input_per_1M_tokens, output_per_1M_tokens }` (USD/1M).
+      return {
+        in: num(pricing?.input_per_1M_tokens),
+        out: num(pricing?.output_per_1M_tokens),
+      };
+    }
+    case 'opencheap': {
+      // OpenCheap publishes `pricing: { promptUsdPerM, completionUsdPerM }` (USD/1M).
+      return {
+        in: num(pricing?.promptUsdPerM),
+        out: num(pricing?.completionUsdPerM),
+      };
+    }
+    case 'taifoon': {
+      // Taifoon publishes `taifoon: { usd_per_1m: { in, out } }` (USD/1M).
+      const t = m.taifoon as Record<string, unknown> | undefined;
+      const u = t?.usd_per_1m as Record<string, unknown> | undefined;
+      return {
+        in: num(u?.in),
+        out: num(u?.out),
+      };
+    }
+    case 'unaligned': {
+      // Unaligned publishes `price: { input, output }` (USD/1M).
+      const price = m.price as Record<string, unknown> | undefined;
+      return {
+        in: num(price?.input),
+        out: num(price?.output),
+      };
+    }
+    case 'wowz': {
+      // Wowz Cloud x402 publishes `pricing_usdc: { input_per_million_tokens, output_per_million_tokens }` (USD/1M).
+      const pu = m.pricing_usdc as Record<string, unknown> | undefined;
+      return {
+        in: num(pu?.input_per_million_tokens),
+        out: num(pu?.output_per_million_tokens),
+      };
+    }
+    case 'depinas': {
+      // DePIN.as publishes `pricing: { input_per_million_tokens, output_per_million_tokens }` (USD/1M).
+      return {
+        in: num(pricing?.input_per_million_tokens),
+        out: num(pricing?.output_per_million_tokens),
+      };
+    }
     default:
       return {};
   }
@@ -174,6 +245,9 @@ function hasNonTokenPricing(m: RawModel): boolean {
       'video',
       'request',
       'variants',
+      'min_charge_usd',
+      'per_call',
+      'note',
     ]) {
       const val = pricing[key];
       if (val !== undefined && val !== null && val !== '' && (!Array.isArray(val) || val.length > 0)) {
@@ -207,20 +281,30 @@ export function makeCatalogAdapter(cfg: CatalogConfig): Adapter {
     ],
 
     async fetch() {
-      const { data, res } = await fetchJson<{ data?: RawModel[] }>(cfg.endpoint, { timeoutMs: 60_000, retries: 2 });
+      const { data, res } = await fetchJson<Record<string, unknown>>(cfg.endpoint, { timeoutMs: 60_000, retries: 2 });
       return { res, data };
     },
 
     normalize(data): NormalizedResult {
-      const models = (data as { data?: RawModel[] } | null)?.data;
-      if (!Array.isArray(models)) throw new Error(`${cfg.id}: payload has no data[] — contract changed`);
+      const payload = data as Record<string, unknown> | null;
+      const listKey = cfg.listKey ?? 'data';
+      const models = payload?.[listKey];
+      if (!Array.isArray(models)) throw new Error(`${cfg.id}: payload has no ${listKey}[] — contract changed`);
 
       const rows: ModelRow[] = [];
       const violations: Violation[] = [];
       let priced = 0;
 
-      for (const m of models) {
-        const id = typeof m.id === 'string' ? m.id : typeof m.name === 'string' ? m.name : undefined;
+      for (const rawItem of models) {
+        const m = rawItem as RawModel;
+        const id =
+          typeof m.id === 'string' && m.id.trim()
+            ? m.id.trim()
+            : typeof m.model_id === 'string' && m.model_id.trim()
+              ? m.model_id.trim()
+              : typeof m.name === 'string' && m.name.trim()
+                ? m.name.trim()
+                : undefined;
         if (!id) continue;
 
         const { in: priceIn, out: priceOut } = priceFrom(m, cfg.pricing);
@@ -427,6 +511,99 @@ export const catalogAdapters: Adapter[] = [
     protocol: 'minirouter',
     endpoint: 'https://api.minirouter.sh/v1/models',
     pricing: 'minirouter',
+  }),
+  // ── Global Crypto / x402 / DePIN / Monero / TEE Expansion (2027-01-02) ──
+  makeCatalogAdapter({
+    id: 'catalog:architect',
+    protocol: 'architect',
+    endpoint: 'https://router.inference.architect.co/v1/models',
+    pricing: 'architect',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:aihubmix',
+    protocol: 'aihubmix',
+    endpoint: 'https://aihubmix.com/api/v1/models',
+    pricing: 'openai',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:obscurify',
+    protocol: 'obscurify',
+    endpoint: 'https://obscurify.ai/v1/models',
+    pricing: 'redpill',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:chit402',
+    protocol: 'chit402',
+    endpoint: 'https://api.chit402.com/v1/models',
+    pricing: 'chit402',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:ppq',
+    protocol: 'ppq',
+    endpoint: 'https://api.ppq.ai/v1/models',
+    pricing: 'ppq',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:fluence',
+    protocol: 'fluence',
+    endpoint: 'https://api.fluence.cloud/v1/models',
+    pricing: 'openai',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:bazaarlink',
+    protocol: 'bazaarlink',
+    endpoint: 'https://api.bazaarlink.ai/v1/models',
+    pricing: 'redpill',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:opencheap',
+    protocol: 'opencheap',
+    endpoint: 'https://app.opencheap.si/api/v1/models',
+    pricing: 'opencheap',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:taifoon',
+    protocol: 'taifoon',
+    endpoint: 'https://inference.taifoon.dev/v1/models',
+    pricing: 'taifoon',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:nullsink',
+    protocol: 'nullsink',
+    endpoint: 'https://nullsink.is/v1/models',
+    pricing: 'openai',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:unaligned',
+    protocol: 'unaligned',
+    endpoint: 'https://api.unaligned.pw/v1/models',
+    pricing: 'unaligned',
+    listKey: 'models',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:wowz',
+    protocol: 'wowz',
+    endpoint: 'https://x402.wowz.cloud/v1/models',
+    pricing: 'wowz',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:veil',
+    protocol: 'veil',
+    endpoint: 'https://veil.st/v1/models',
+    pricing: 'primeintellect',
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:adverserial',
+    protocol: 'adverserial',
+    endpoint: 'https://api.adverserial.ai/v1/models',
+    pricing: 'redpill',
+    teeFlag: () => true,
+  }),
+  makeCatalogAdapter({
+    id: 'catalog:depinas',
+    protocol: 'depinas',
+    endpoint: 'https://depin.as/api/public/v1/models',
+    pricing: 'depinas',
   }),
 ];
 
