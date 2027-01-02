@@ -1,0 +1,30 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.theYahia/inferencewatch-adapters",
+  "title": "inference.watch DeAI Observatory",
+  "description": "Keyless MCP server for decentralized AI inference telemetry, pricing spreads, and Rosette stages.",
+  "version": "1.0.0",
+  "websiteUrl": "https://inference.watch",
+  "repository": {
+    "url": "https://github.com/theYahia/inferencewatch-adapters",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@inference-watch/adapters",
+      "version": "1.0.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://inference.watch/api/mcp"
+    }
+  ]
+}

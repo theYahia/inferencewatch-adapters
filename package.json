@@ -1,10 +1,14 @@
 {
   "name": "@inference-watch/adapters",
   "version": "1.0.0",
+  "mcpName": "io.github.theYahia/inferencewatch-adapters",
   "description": "Open-source keyless telemetry adapters, 55-network verifiability roster, telemetry schema, and zero-dependency MCP server powering inference.watch.",
   "type": "module",
   "license": "MIT",
   "homepage": "https://inference.watch",
+  "bin": {
+    "inference-watch-mcp": "./mcp/server.ts"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/theYahia/inferencewatch-adapters.git"
@@ -15,9 +19,10 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "check:security": "node scripts/check-security.ts",
+    "check:schema": "node scripts/check-schema.ts",
     "test:adapter": "node scripts/test-adapter.ts",
     "mcp": "node mcp/server.ts",
-    "check": "npm run typecheck && npm run check:security && npm run test:adapter -- --offline"
+    "check": "npm run typecheck && npm run check:security && npm run check:schema && npm run test:adapter -- --offline"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

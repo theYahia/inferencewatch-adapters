@@ -27,6 +27,9 @@ jobs:
       - name: Static Security & SSRF Gate
         run: npm run check:security
 
+      - name: Validate telemetry-v1 Schema, Adapter Outputs & MCP server.json
+        run: npm run check:schema
+
       - name: Offline Roster, Rosette & Adapter Schema Check
         run: npm run test:adapter -- --offline
 

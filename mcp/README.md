@@ -34,6 +34,10 @@ node mcp/server.ts
 | `get_live_market_routes` | Fetch live cross-network per-1M token model pricing, spreads, and hardware TEE-verified routes |
 | `get_live_onchain_pulse` | Fetch live multi-chain head blocks and recent settlement activity across Base, Solana, Akash, Bittensor, Arbitrum, and NEAR |
 
+## Official MCP Registry Manifest
+
+- **Manifest:** [`server.json`](../server.json) (`io.github.theYahia/inferencewatch-adapters`, schema `2025-12-11`) — lists both the local zero-dependency `stdio` package (`@inference-watch/adapters`) and the hosted read-only `streamable-http` remote (`https://inference.watch/api/mcp`).
+
 ## Option 2: Hosted Remote MCP Server (Free, Read-Only)
 
 If you prefer not to clone locally, connect directly to our hosted read-only Streamable HTTP MCP endpoint:
