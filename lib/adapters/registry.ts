@@ -33,6 +33,7 @@ import {
   bankrDocsModelsAdapter,
   catalogAdapters,
   gaianetNodesAdapter,
+  heuristMeshCatalogAdapter,
   openrouterProviderAdapters,
   x402engineCatalogAdapter,
 } from './catalog.ts';
@@ -47,6 +48,7 @@ export const ADAPTERS: Adapter[] = [
   tokenAdapter,
   ...catalogAdapters,
   x402engineCatalogAdapter,
+  heuristMeshCatalogAdapter,
   ...openrouterProviderAdapters,
   ...openrouterTokenAdapters,
   arciumBlackthornModelsAdapter,

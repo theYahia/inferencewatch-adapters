@@ -627,6 +627,61 @@ type X402DiscoveryPayload = {
 
 const X402ENGINE_ENDPOINT = 'https://x402engine.app/.well-known/x402';
 
+// ─────────────────────── Heurist Mesh: live agent/model registry ───────────────────────
+
+type HeuristMeshMetadata = {
+  last_updated?: string;
+  agents?: Record<string, { metadata?: { name?: string; description?: string }; tools?: unknown[] }>;
+};
+
+const HEURIST_MESH_ENDPOINT = 'https://mesh.heurist.ai/metadata.json';
+
+export const heuristMeshCatalogAdapter: Adapter = {
+  id: 'catalog:heurist',
+  protocol: 'heurist',
+  adapterClass: 'catalog',
+  version: '1.0.0',
+  endpoint: HEURIST_MESH_ENDPOINT,
+  cadenceMinutes: 120,
+  limitations: [
+    'Reads live Heurist Mesh agent & tool registry from mesh.heurist.ai/metadata.json.',
+    'Per-1M LLM token rates are not included in metadata.json, so price_in/out stay unverified.',
+  ],
+
+  async fetch() {
+    const { data, res } = await fetchJson<HeuristMeshMetadata>(HEURIST_MESH_ENDPOINT, {
+      timeoutMs: 30_000,
+      retries: 2,
+    });
+    return { res, data };
+  },
+
+  normalize(data): NormalizedResult {
+    const payload = data as HeuristMeshMetadata | null;
+    const agents = payload?.agents;
+    if (!agents || typeof agents !== 'object' || Array.isArray(agents)) {
+      throw new Error('catalog:heurist: payload has no agents map — contract changed');
+    }
+    const keys = Object.keys(agents).filter((k) => k.trim().length > 0);
+    const sourceTs = typeof payload.last_updated === 'string' && payload.last_updated.length >= 10 ? payload.last_updated : undefined;
+    return {
+      groups: [
+        {
+          protocol: 'heurist',
+          network: [{ metric: 'models_count', value: keys.length, unit: 'count', dataClass: 'observed', sourceTs }],
+          models: keys.slice(0, 200).map((id) => ({
+            modelId: id,
+            metric: 'listed',
+            value: 1,
+            dataClass: 'observed' as const,
+            unit: 'boolean' as const,
+          })),
+        },
+      ],
+    };
+  },
+};
+
 export const x402engineCatalogAdapter: Adapter = {
   id: 'catalog:x402engine',
   protocol: 'x402engine',

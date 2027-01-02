@@ -26,6 +26,8 @@ export type ChainId =
   | 'pearl'
   | 'robinhood'
   | 'xlayer'
+  | 'ton'
+  | 'zksync'
   | 'multi'
   | 'offchain';
 
@@ -43,6 +45,8 @@ export const CHAIN_META: Readonly<Record<ChainId, { readonly label: string; read
   pearl: { label: 'Pearl L1', color: '#d4a853' },
   robinhood: { label: 'Robinhood Chain', color: '#4ade80' },
   xlayer: { label: 'X Layer (OKB)', color: '#10b981' },
+  ton: { label: 'TON', color: '#0098ea' },
+  zksync: { label: 'ZK Stack', color: '#6366f1' },
   multi: { label: 'Multi-chain', color: '#94a3b8' },
   offchain: { label: 'Off-chain / TEE', color: '#71717a' },
 };
@@ -2260,6 +2264,289 @@ export const PROTOCOLS: Protocol[] = [
       models_count: { status: 'observed', adapter: 'catalog:depinas', class: 'observed' },
       price_in_per_1m: { status: 'observed', adapter: 'catalog:depinas', class: 'observed' },
       price_out_per_1m: { status: 'observed', adapter: 'catalog:depinas', class: 'observed' },
+      volume_usd: absent('No public settlement volume endpoint published.'),
+    },
+  },
+  // ─────────────────────── Landscape Completeness Wave (+13 networks -> 84) ───────────────────────
+  {
+    slug: 'cocoon',
+    name: 'Cocoon (TON)',
+    family: 'tee',
+    chain: 'ton',
+    homepages: ['https://cocoon.org'],
+    about: 'Confidential Compute Open Network on TON running encrypted LLM inference inside Intel TDX TEEs for Telegram and developers.',
+    sources: [
+      {
+        adapterClass: 'catalog',
+        endpoint: 'https://cocoon.org/',
+        probe: 'html',
+        evidence: 'HTTP 200 HTML; TON-settled Intel TDX confidential compute network live since Nov 2025, no public keyless /v1/models JSON yet.',
+        ownTimestamp: false,
+      },
+    ],
+    coverage: {
+      models_count: unverified('No unauthenticated JSON model catalog published on cocoon.org yet.', 'not-built'),
+      volume_usd: unverified('TON on-chain settlement indexer for Cocoon contracts not built yet.', 'not-built'),
+    },
+  },
+  {
+    slug: 'nillion',
+    name: 'Nillion (nilAI)',
+    family: 'tee',
+    chain: 'multi',
+    homepages: ['https://nillion.com', 'https://docs.nillion.com'],
+    about: 'Blind computation network offering nilAI and nilCC confidential AI inference inside hardware TEEs billed in NIL.',
+    token: { symbol: 'NIL', coingeckoId: 'nillion' },
+    sources: [
+      {
+        adapterClass: 'catalog',
+        endpoint: 'https://docs.nillion.com/',
+        probe: 'html',
+        evidence: 'HTTP 200 docs; nilAI OpenAI-compatible TEE endpoints require API credentials or self-hosted nilCC deployment.',
+        ownTimestamp: false,
+      },
+    ],
+    coverage: {
+      mcap: { status: 'observed', adapter: 'token', class: 'observed' },
+      models_count: unverified('nilAI inference endpoint requires authenticated API access.', 'key'),
+      volume_usd: absent('No public USD inference settlement counter published.'),
+    },
+  },
+  {
+    slug: 'heurist',
+    name: 'Heurist',
+    family: 'compute',
+    chain: 'zksync',
+    homepages: ['https://heurist.ai', 'https://mesh.heurist.ai'],
+    about: 'Decentralized AI cloud and agent mesh on ZK Stack aggregating community GPU miners with HEU and x402 settlement.',
+    token: { symbol: 'HEU', coingeckoId: 'heurist' },
+    sources: [
+      {
+        adapterClass: 'catalog',
+        endpoint: 'https://mesh.heurist.ai/metadata.json',
+        probe: 'json',
+        evidence: 'HTTP 200 JSON listing live Heurist Mesh AI agents and tools with ISO-8601 last_updated timestamp.',
+        ownTimestamp: true,
+      },
+    ],
+    coverage: {
+      mcap: { status: 'observed', adapter: 'token', class: 'observed' },
+      models_count: { status: 'observed', adapter: 'catalog:heurist', class: 'observed' },
+      price_in_per_1m: unverified('Heurist LLM Gateway pricing is not published in mesh metadata.json.', 'not-built'),
+      volume_usd: absent('No public settlement volume endpoint published.'),
+    },
+  },
+  {
+    slug: 'routstr',
+    name: 'Routstr',
+    family: 'router',
+    chain: 'multi',
+    homepages: ['https://routstr.com'],
+    about: 'Open-source decentralized LLM router combining Nostr node discovery with anonymous Bitcoin Lightning and Cashu eCash micropayments.',
+    sources: [
+      {
+        adapterClass: 'catalog',
+        endpoint: 'https://routstr.com/',
+        probe: 'html',
+        evidence: 'HTTP 200; decentralized Nostr+Cashu OpenAI-compatible router (api.routstr.com returned 502 on keyless probe).',
+        ownTimestamp: false,
+      },
+    ],
+    coverage: {
+      models_count: unverified('Public directory api.routstr.com/v1/models returned HTTP 502 on probe.', 'origin-down'),
+      volume_usd: absent('Cashu eCash settlements are private by design.'),
+    },
+  },
+  {
+    slug: 'nineteen',
+    name: 'Nineteen (SN19)',
+    family: 'subnet',
+    chain: 'bittensor',
+    homepages: ['https://nineteen.ai'],
+    about: 'High-throughput Bittensor Subnet 19 text and image inference network built by Rayon Labs alongside Chutes.',
+    sources: [
+      {
+        adapterClass: 'catalog',
+        endpoint: 'https://api.nineteen.ai/v1/models',
+        probe: 'key-required',
+        evidence: 'HTTP 403 Cloudflare/auth gate on keyless GET https://api.nineteen.ai/v1/models.',
+        ownTimestamp: false,
+      },
+    ],
+    coverage: {
+      models_count: unverified('api.nineteen.ai/v1/models is gated behind API key / Cloudflare challenge.', 'key'),
+      volume_usd: absent('No public USD inference volume endpoint published.'),
+    },
+  },
+  {
+    slug: 'corcel',
+    name: 'Corcel',
+    family: 'router',
+    chain: 'bittensor',
+    homepages: ['https://corcel.io'],
+    about: 'Developer API gateway and consumer interface routing LLM and image inference across Bittensor subnets.',
+    sources: [
+      {
+        adapterClass: 'catalog',
+        endpoint: 'https://corcel.io/',
+        probe: 'html',
+        evidence: 'HTTP 200; Corcel Bittensor API gateway requires developer API key for inference and model endpoints.',
+        ownTimestamp: false,
+      },
+    ],
+    coverage: {
+      models_count: unverified('Corcel API model endpoints require an API key.', 'key'),
+      volume_usd: absent('No public settlement volume endpoint published.'),
+    },
+  },
+  {
+    slug: 'secretai',
+    name: 'Secret AI',
+    family: 'tee',
+    chain: 'cosmos',
+    homepages: ['https://scrt.network'],
+    about: 'Confidential AI inference stack on Secret Network combining NVIDIA Confidential Computing TEEs with encrypted smart-contract settlement.',
+    token: { symbol: 'SCRT', coingeckoId: 'secret' },
+    sources: [
+      {
+        adapterClass: 'catalog',
+        endpoint: 'https://scrt.network/',
+        probe: 'html',
+        evidence: 'HTTP 200; Secret AI SDK routes encrypted prompts to NVIDIA CC TEE nodes settled via Secret Network.',
+        ownTimestamp: false,
+      },
+    ],
+    coverage: {
+      mcap: { status: 'observed', adapter: 'token', class: 'observed' },
+      models_count: unverified('Secret AI node catalog is accessed via Secret AI SDK with API key.', 'key'),
+      volume_usd: absent('Encrypted confidential contract volume is not publicly disaggregated.'),
+    },
+  },
+  {
+    slug: 'marlin',
+    name: 'Marlin Oyster',
+    family: 'tee',
+    chain: 'arbitrum',
+    homepages: ['https://www.marlin.org'],
+    about: 'Decentralized confidential computing marketplace (Intel TDX / AMD SEV) supporting serverless and CVM AI inference with USDC payments.',
+    token: { symbol: 'POND', coingeckoId: 'marlin' },
+    sources: [
+      {
+        adapterClass: 'catalog',
+        endpoint: 'https://www.marlin.org/',
+        probe: 'html',
+        evidence: 'HTTP 200; Marlin Oyster runs tenant-deployed TEE CVM/serverless AI containers settled on Arbitrum.',
+        ownTimestamp: false,
+      },
+    ],
+    coverage: {
+      mcap: { status: 'observed', adapter: 'token', class: 'observed' },
+      models_count: absent('Oyster executes tenant-deployed TEE containers rather than a single hosted LLM catalog.'),
+      volume_usd: unverified('Arbitrum Oyster CVM escrow contract indexer not built yet.', 'not-built'),
+    },
+  },
+  {
+    slug: 'maple',
+    name: 'Maple AI (OpenSecret)',
+    family: 'tee',
+    chain: 'offchain',
+    homepages: ['https://trymaple.ai'],
+    about: 'End-to-end encrypted confidential AI platform built on OpenSecret AWS Nitro & confidential GPU enclaves with OpenAI-compatible maple-proxy.',
+    sources: [
+      {
+        adapterClass: 'catalog',
+        endpoint: 'https://trymaple.ai/',
+        probe: 'key-required',
+        evidence: 'OpenSecret TEE inference accessed via authenticated maple-proxy API keys.',
+        ownTimestamp: false,
+      },
+    ],
+    coverage: {
+      models_count: unverified('Maple AI model list is exposed inside authenticated maple-proxy sessions.', 'key'),
+      volume_usd: absent('No public settlement volume endpoint published.'),
+    },
+  },
+  {
+    slug: 'router402',
+    name: 'Router402',
+    family: 'router',
+    chain: 'base',
+    homepages: ['https://router402.xyz'],
+    about: 'Base Flashblocks x402 streaming USDC micropayment router for OpenRouter-compatible multi-model LLM inference.',
+    sources: [
+      {
+        adapterClass: 'catalog',
+        endpoint: 'https://router402.xyz/',
+        probe: 'html',
+        evidence: 'HTTP 200; Base x402 streaming AI router (keyless /v1/models JSON endpoint not exposed yet).',
+        ownTimestamp: false,
+      },
+    ],
+    coverage: {
+      models_count: unverified('No keyless JSON /v1/models endpoint discovered on router402.xyz yet.', 'not-built'),
+      volume_usd: absent('No public settlement volume endpoint published.'),
+    },
+  },
+  {
+    slug: 'airouter',
+    name: 'AI-Router',
+    family: 'router',
+    chain: 'base',
+    homepages: ['https://ai-router.dev'],
+    about: 'Multi-model OpenAI-compatible AI gateway supporting x402 Base Mainnet micropayments and API-key routing.',
+    sources: [
+      {
+        adapterClass: 'catalog',
+        endpoint: 'https://api.ai-router.dev/v1/models',
+        probe: 'key-required',
+        evidence: 'HTTP 401 API_KEY_REQUIRED on keyless GET https://api.ai-router.dev/v1/models.',
+        ownTimestamp: false,
+      },
+    ],
+    coverage: {
+      models_count: unverified('https://api.ai-router.dev/v1/models returns HTTP 401 without an API key.', 'key'),
+      volume_usd: absent('No public settlement volume endpoint published.'),
+    },
+  },
+  {
+    slug: 'crynux',
+    name: 'Crynux',
+    family: 'compute',
+    chain: 'multi',
+    homepages: ['https://crynux.io'],
+    about: 'Edge GPU DePIN network serving OpenAI-compatible LLM and image inference verified via vssML consensus.',
+    sources: [
+      {
+        adapterClass: 'catalog',
+        endpoint: 'https://crynux.io/',
+        probe: 'html',
+        evidence: 'HTTP 200; Crynux Application Service exposes OpenAI-compatible APIs backed by consumer GPU nodes.',
+        ownTimestamp: false,
+      },
+    ],
+    coverage: {
+      models_count: unverified('Crynux AS API endpoints require a project API key.', 'key'),
+      volume_usd: absent('No public settlement volume endpoint published.'),
+    },
+  },
+  {
+    slug: 'dria',
+    name: 'Dria',
+    family: 'compute',
+    chain: 'multi',
+    homepages: ['https://dria.co'],
+    about: 'Decentralized edge compute and synthetic data inference network coordinating community hardware nodes.',
+    sources: [
+      {
+        adapterClass: 'catalog',
+        endpoint: 'https://dria.co/',
+        probe: 'html',
+        evidence: 'Dria decentralized inference network (public keyless /v1/models endpoint not exposed).',
+        ownTimestamp: false,
+      },
+    ],
+    coverage: {
+      models_count: unverified('No keyless JSON model catalog published by Dria.', 'not-built'),
       volume_usd: absent('No public settlement volume endpoint published.'),
     },
   },
